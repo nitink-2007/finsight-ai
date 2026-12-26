@@ -590,7 +590,7 @@ export default function Dashboard() {
           {pages[activePage]?.()}
 
           <div style={{ marginTop:24, paddingTop:16, borderTop:'1px solid #0f1829', display:'flex', justifyContent:'space-between' }}>
-            <span style={{ fontSize:10, color:'#2a3a5a', fontFamily:"'JetBrains Mono',monospace" }}>FinSight AI · React + Node.js + MongoDB + Groq-Llama: 3.3</span>
+            <span style={{ fontSize:10, color:'#2a3a5a', fontFamily:"'JetBrains Mono',monospace" }}>FinSight AI · React + Node.js + MongoDB + LangChain + Groq Llama 3.3</span>
             <span style={{ fontSize:10, color:'#1baf7a' }}>● All systems operational</span>
           </div>
         </main>

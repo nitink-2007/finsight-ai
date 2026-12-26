@@ -1,6 +1,6 @@
 # FinSight AI
 
-Full-stack financial analytics dashboard built with React 18, Node.js/Express, MongoDB, and Groq (`llama-3.3-70b-versatile`) for transaction tracking, rule-based fraud risk scoring, revenue analytics, and conversational AI financial insights.
+Full-stack financial analytics dashboard built with React 18, Node.js/Express, MongoDB, LangChain.js (`@langchain/groq`, `@langchain/core`), and Groq (`llama-3.3-70b-versatile`) for transaction tracking, rule-based fraud risk scoring, revenue analytics, and conversational AI financial insights.
 
 ## Features
 
@@ -8,7 +8,7 @@ Full-stack financial analytics dashboard built with React 18, Node.js/Express, M
 - **Revenue Analytics & Trends**: 10-month revenue history comparing actual revenue against forecast and target benchmarks, with area, line, and bar visualizations.
 - **Transaction Management & Risk Scoring**: Paginated and filterable transaction ledger (`all`, `flagged`, `credit`, `debit`) with automated rule-based risk scoring (`0–100`) and anomaly flagging on creation.
 - **Fraud & Anomaly Breakdown**: Monthly comparison of normal vs. flagged transactions and low/medium/high risk score distribution.
-- **Conversational AI Financial Analyst**: Natural-language Q&A backed by Groq's `llama-3.3-70b-versatile` model with live transaction summaries, category totals, flagged transactions, and multi-turn conversation context.
+- **Conversational AI Financial Analyst**: Natural-language Q&A orchestrated with a LangChain.js LCEL pipeline (`ChatPromptTemplate` + `MessagesPlaceholder` + `ChatGroq` + `StringOutputParser`) over Groq's `llama-3.3-70b-versatile` model with live transaction summaries, category totals, flagged transactions, and multi-turn conversation context.
 - **Authentication**: JWT-based local registration and login (`bcryptjs` password hashing).
 
 ## Tech Stack
@@ -18,7 +18,7 @@ Full-stack financial analytics dashboard built with React 18, Node.js/Express, M
 | Frontend | React 18, React Router v6, Recharts, Axios |
 | Backend | Node.js, Express, Mongoose, JWT, bcryptjs |
 | Database | MongoDB |
-| AI | Groq Chat Completions API (`llama-3.3-70b-versatile`) |
+| AI | LangChain.js (`@langchain/groq`, `@langchain/core`), Groq (`llama-3.3-70b-versatile`) |
 
 ## Project Structure
 
@@ -111,7 +111,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser and sign in 
 | `POST` | `/api/transactions` | Create transaction with rule-based risk scoring |
 | `GET` | `/api/transactions/:id` | Fetch single transaction |
 | `DELETE` | `/api/transactions/:id` | Delete transaction |
-| `POST` | `/api/ai/analyze` | Query Groq AI analyst with live database context |
+| `POST` | `/api/ai/analyze` | Query LangChain + Groq AI analyst with live database context |
 
 ## License
 

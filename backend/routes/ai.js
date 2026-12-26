@@ -1,102 +1,95 @@
 // ─────────────────────────────────────────────────────────────
-//  ai.js — Groq AI Analysis Route (FREE)
-//
-//  Groq is 100% free — uses Llama 3.3 70B model
-//  Fast, powerful, no credit card needed
-//
-//  HOW GROQ WORKS:
-//  - Same API format as OpenAI (messages array)
-//  - Just different base URL and API key
-//  - Model: llama-3.3-70b-versatile (very capable)
+//  ai.js — LangChain + Groq AI Analysis Route
 //
 //  POST /api/ai/analyze
-//  1. Gets question from frontend
-//  2. Fetches REAL data from MongoDB
-//  3. Sends data + question to Groq
-//  4. Returns real AI analysis
+//  1. Authenticates request via JWT middleware
+//  2. Fetches real user-scoped transactions from MongoDB
+//  3. Builds structured financial context + chat history messages
+//  4. Runs a LangChain LCEL pipeline (ChatPromptTemplate → ChatGroq → StringOutputParser)
 // ─────────────────────────────────────────────────────────────
 
-const express     = require('express');
-const router      = express.Router();
-const axios       = require('axios');
+const express = require('express');
+const router = express.Router();
+const { ChatGroq } = require('@langchain/groq');
+const { ChatPromptTemplate, MessagesPlaceholder } = require('@langchain/core/prompts');
+const { HumanMessage, AIMessage } = require('@langchain/core/messages');
+const { StringOutputParser } = require('@langchain/core/output_parsers');
 const Transaction = require('../models/Transaction');
 const { protect } = require('../middleware/authMiddleware');
 
 router.use(protect);
 
-router.post('/analyze', async (req, res) => {
-  try {
-    const { question, history = [] } = req.body;
-    if (!question) {
-      return res.status(400).json({ success: false, message: 'Question is required.' });
-    }
+// LCEL prompt template separating trusted system context, sliding history, and user input
+const analystPrompt = ChatPromptTemplate.fromMessages([
+  [
+    'system',
+    'You are an expert AI financial analyst inside FinSight AI dashboard for {userName} ({userRole}) at {company}.\n\n{financialContext}',
+  ],
+  new MessagesPlaceholder('history'),
+  ['human', '{question}'],
+]);
 
-    const userId = req.user._id;
+/** Convert frontend chat history entries into LangChain message instances (last 6 turns). */
+function toLangChainMessages(history = []) {
+  if (!Array.isArray(history)) return [];
+  return history
+    .slice(-6)
+    .filter(m => m && typeof m.content === 'string' && m.content.trim())
+    .map(m => (m.role === 'assistant' ? new AIMessage(m.content) : new HumanMessage(m.content)));
+}
 
-    // ── Pull ALL real data from MongoDB ───────────────────
-    const [allTxns, flaggedTxns] = await Promise.all([
-      Transaction.find({ userId }).sort({ createdAt: -1 }),
-      Transaction.find({ userId, isFlagged: true }).sort({ riskScore: -1 }),
-    ]);
+/** Aggregate MongoDB transactions into a grounded financial context block for the LLM. */
+function buildFinancialContext(allTxns, flaggedTxns) {
+  const totalTxns = allTxns.length;
+  const totalRevenue = allTxns.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+  const totalExpenses = allTxns.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
+  const netPosition = totalRevenue - totalExpenses;
 
-    const totalTxns    = allTxns.length;
-    const totalRevenue = allTxns.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-    const totalExpenses= allTxns.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
-    const netPosition  = totalRevenue - totalExpenses;
+  const top5Credits = [...allTxns]
+    .filter(t => t.amount > 0)
+    .sort((a, b) => b.amount - a.amount)
+    .slice(0, 5);
 
-    // Top 5 biggest credits
-    const top5Credits = [...allTxns]
-      .filter(t => t.amount > 0)
-      .sort((a, b) => b.amount - a.amount)
-      .slice(0, 5);
+  const top5Debits = [...allTxns]
+    .filter(t => t.amount < 0)
+    .sort((a, b) => a.amount - b.amount)
+    .slice(0, 5);
 
-    // Top 5 biggest debits
-    const top5Debits = [...allTxns]
-      .filter(t => t.amount < 0)
-      .sort((a, b) => a.amount - b.amount)
-      .slice(0, 5);
+  const catStats = {};
+  allTxns.forEach(t => {
+    if (!catStats[t.category]) catStats[t.category] = { count: 0, total: 0 };
+    catStats[t.category].count++;
+    catStats[t.category].total += t.amount;
+  });
 
-    // Category breakdown with real dollar amounts
-    const catStats = {};
-    allTxns.forEach(t => {
-      if (!catStats[t.category]) catStats[t.category] = { count: 0, total: 0 };
-      catStats[t.category].count++;
-      catStats[t.category].total += t.amount;
+  const now = new Date();
+  const monthlyStats = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const start = new Date(d.getFullYear(), d.getMonth(), 1);
+    const end = new Date(d.getFullYear(), d.getMonth() + 1, 1);
+    const monthTxns = allTxns.filter(t => {
+      const date = new Date(t.createdAt);
+      return date >= start && date < end;
     });
+    const credits = monthTxns.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+    const debits = monthTxns.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
+    monthlyStats.push({
+      month: d.toLocaleString('default', { month: 'long' }),
+      revenue: Math.round(credits),
+      expenses: Math.round(debits),
+      net: Math.round(credits - debits),
+      count: monthTxns.length,
+    });
+  }
 
-    // Monthly revenue for last 6 months
-    const now = new Date();
-    const monthlyStats = [];
-    for (let i = 5; i >= 0; i--) {
-      const d     = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const start = new Date(d.getFullYear(), d.getMonth(), 1);
-      const end   = new Date(d.getFullYear(), d.getMonth() + 1, 1);
-      const monthTxns = allTxns.filter(t => {
-        const date = new Date(t.createdAt);
-        return date >= start && date < end;
-      });
-      const credits = monthTxns.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-      const debits  = monthTxns.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
-      monthlyStats.push({
-        month:   d.toLocaleString('default', { month: 'long' }),
-        revenue: Math.round(credits),
-        expenses:Math.round(debits),
-        net:     Math.round(credits - debits),
-        count:   monthTxns.length,
-      });
-    }
+  const avgRisk = totalTxns > 0
+    ? Math.round(allTxns.reduce((s, t) => s + t.riskScore, 0) / totalTxns)
+    : 0;
+  const highRiskCount = allTxns.filter(t => t.riskScore > 60).length;
+  const riskLevel = avgRisk > 60 ? 'HIGH' : avgRisk > 30 ? 'MEDIUM' : 'LOW';
 
-    // Real portfolio risk score
-    const avgRisk = allTxns.length > 0
-      ? Math.round(allTxns.reduce((s, t) => s + t.riskScore, 0) / allTxns.length)
-      : 0;
-    const highRiskCount = allTxns.filter(t => t.riskScore > 60).length;
-    const riskLevel = avgRisk > 60 ? 'HIGH' : avgRisk > 30 ? 'MEDIUM' : 'LOW';
-
-    // ── Build rich system prompt ───────────────────────────
-    const systemPrompt = `You are an expert AI financial analyst inside FinSight AI dashboard for ${req.user.name} (${req.user.role}) at ${req.user.company || 'FinSight AI'}.
-
-You have COMPLETE access to their real MongoDB financial database. Here is all the data:
+  return `You have COMPLETE access to their real MongoDB financial database. Here is all the data:
 
 ═══ OVERALL SUMMARY ═══
 - Total transactions: ${totalTxns}
@@ -148,44 +141,52 @@ ${allTxns.slice(0, 10).map(t =>
 - If asked for a forecast, base it on the real monthly trend above
 - Do NOT use bullet points or markdown headers in your response
 - Write in a professional financial analyst tone`;
+}
 
-    // ── Build messages array with conversation history ─────
-    // This lets follow-up questions work ("tell me more about the fraud")
-    const messages = [
-      { role: 'system', content: systemPrompt },
-      ...history.slice(-6), // keep last 6 exchanges for context
-      { role: 'user', content: question },
-    ];
+router.post('/analyze', async (req, res) => {
+  try {
+    const { question, history = [] } = req.body;
+    if (!question || !String(question).trim()) {
+      return res.status(400).json({ success: false, message: 'Question is required.' });
+    }
 
-    // ── Call Groq ──────────────────────────────────────────
-    const response = await axios.post(
-      'https://api.groq.com/openai/v1/chat/completions',
-      {
-        model:       'llama-3.3-70b-versatile',
-        max_tokens:  1200,
-        temperature: 0.5,
-        messages,
-      },
-      {
-        headers: {
-          'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-          'Content-Type':  'application/json',
-        },
-      }
-    );
+    const userId = req.user._id;
+    const [allTxns, flaggedTxns] = await Promise.all([
+      Transaction.find({ userId }).sort({ createdAt: -1 }),
+      Transaction.find({ userId, isFlagged: true }).sort({ riskScore: -1 }),
+    ]);
 
-    const aiText = response.data.choices?.[0]?.message?.content?.trim();
+    const financialContext = buildFinancialContext(allTxns, flaggedTxns);
+
+    const model = new ChatGroq({
+      apiKey: process.env.GROQ_API_KEY,
+      model: 'llama-3.3-70b-versatile',
+      temperature: 0.5,
+      maxTokens: 1200,
+    });
+
+    const chain = analystPrompt.pipe(model).pipe(new StringOutputParser());
+
+    const rawText = await chain.invoke({
+      userName: req.user.name,
+      userRole: req.user.role,
+      company: req.user.company || 'FinSight AI',
+      financialContext,
+      history: toLangChainMessages(history),
+      question: String(question).trim(),
+    });
+
+    const aiText = rawText.trim();
     if (!aiText) {
       return res.status(500).json({ success: false, message: 'No response from AI.' });
     }
 
     res.json({ success: true, analysis: aiText });
-
   } catch (err) {
-    console.error('Groq AI error:', err.response?.data || err.message);
+    console.error('LangChain/Groq AI error:', err.response?.data || err.message);
     res.status(500).json({
       success: false,
-      message: err.response?.data?.error?.message || 'AI analysis failed. Check GROQ_API_KEY in .env',
+      message: err.response?.data?.error?.message || err.message || 'AI analysis failed. Check GROQ_API_KEY in .env',
     });
   }
 });
