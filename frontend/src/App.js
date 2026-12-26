@@ -4,7 +4,6 @@
 //  React Router v6 handles which page to show based on URL:
 //  /              → redirect to /login
 //  /login         → Login page (public)
-//  /auth/callback → Google SSO token handler (public)
 //  /dashboard     → Dashboard (protected — requires login)
 // ─────────────────────────────────────────────────────────────
 
@@ -12,7 +11,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import PrivateRoute    from './components/PrivateRoute';
 import Login           from './pages/Login';
-import AuthCallback    from './pages/AuthCallback';
 import Dashboard       from './pages/Dashboard';
 
 export default function App() {
@@ -22,8 +20,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           {/* Public routes */}
-          <Route path="/login"          element={<Login />} />
-          <Route path="/auth/callback"  element={<AuthCallback />} />
+          <Route path="/login" element={<Login />} />
 
           {/* Protected routes — requires JWT token */}
           <Route path="/dashboard" element={

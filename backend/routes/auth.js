@@ -3,15 +3,12 @@
 //
 //  POST /api/auth/register  — Create new account
 //  POST /api/auth/login     — Email + password login
-//  GET  /api/auth/google    — Start Google SSO flow
-//  GET  /api/auth/google/callback — Google redirects here
 //  GET  /api/auth/me        — Get logged-in user profile
-//  POST /api/auth/logout    — Clear session
+//  POST /api/auth/logout    — Logout (stateless JWT)
 // ─────────────────────────────────────────────────────────────
 
 const express       = require('express');
 const router        = express.Router();
-const passport      = require('passport');
 const User          = require('../models/User');
 const { protect, generateToken } = require('../middleware/authMiddleware');
 
@@ -73,7 +70,7 @@ router.post('/login', async (req, res) => {
 
     // Check password
     if (!user.password) {
-      return res.status(401).json({ success: false, message: 'This account uses Google login. Please sign in with Google.' });
+      return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
     const isMatch = await user.matchPassword(password);
     if (!isMatch) {
@@ -97,35 +94,6 @@ router.post('/login', async (req, res) => {
     res.status(500).json({ success: false, message: 'Server error during login.' });
   }
 });
-
-// ── GET /api/auth/google ───────────────────────────────────
-// Step 1: Redirect user to Google consent screen
-router.get('/google',
-  passport.authenticate('google', { scope: ['profile', 'email'] })
-);
-
-// ── GET /api/auth/google/callback ─────────────────────────
-// Step 2: Google redirects here after user consents
-router.get('/google/callback',
-  passport.authenticate('google', { failureRedirect: `${process.env.FRONTEND_URL}/login?error=google_failed`, session: false }),
-  async (req, res) => {
-    try {
-      // Update last login
-      req.user.lastLogin = new Date();
-      await req.user.save();
-
-      // Generate JWT
-      const token = generateToken(req.user._id);
-
-      // Redirect to frontend with token in URL
-      // Frontend will extract it and store in localStorage
-      res.redirect(`${process.env.FRONTEND_URL}/auth/callback?token=${token}`);
-
-    } catch (err) {
-      res.redirect(`${process.env.FRONTEND_URL}/login?error=server_error`);
-    }
-  }
-);
 
 // ── GET /api/auth/me ───────────────────────────────────────
 // Protected: get current user profile

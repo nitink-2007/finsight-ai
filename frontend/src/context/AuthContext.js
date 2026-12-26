@@ -71,13 +71,6 @@ export function AuthProvider({ children }) {
     return user;
   };
 
-  // Handle Google SSO token (called from /auth/callback page)
-  const loginWithToken = async (token) => {
-    localStorage.setItem('finsight_token', token);
-    axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
-    await fetchMe();
-  };
-
   // Logout
   const logout = () => {
     localStorage.removeItem('finsight_token');
@@ -86,7 +79,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout, loginWithToken }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
       {children}
     </AuthContext.Provider>
   );

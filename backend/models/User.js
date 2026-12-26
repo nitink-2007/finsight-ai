@@ -4,10 +4,7 @@
 //  A "model" defines the shape of data stored in MongoDB.
 //  Think of it like a table definition in SQL.
 //
-//  This user can:
-//  - Register with email + password (authType: 'local')
-//  - Login with Google SSO (authType: 'google')
-//  - Both (linked accounts)
+//  This user authenticates with email + password (authType: 'local')
 // ─────────────────────────────────────────────────────────────
 
 const mongoose = require('mongoose');
@@ -30,21 +27,20 @@ const UserSchema = new mongoose.Schema({
     match: [/^\S+@\S+\.\S+$/, 'Please enter a valid email'],
   },
 
-  // Password (null for Google-only users)
+  // Password
   password: {
     type: String,
+    required: [true, 'Password is required'],
     minlength: [6, 'Password must be at least 6 characters'],
     select: false, // don't return password in queries by default
   },
 
-  // Google SSO
-  googleId: { type: String, default: null },
-  photo:    { type: String, default: '' },
+  photo: { type: String, default: '' },
 
-  // Auth type: 'local' | 'google' | 'both'
+  // Auth type
   authType: {
     type: String,
-    enum: ['local', 'google', 'both'],
+    enum: ['local'],
     default: 'local',
   },
 

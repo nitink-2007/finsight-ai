@@ -9,14 +9,14 @@ Full-stack financial analytics dashboard built with React 18, Node.js/Express, M
 - **Transaction Management & Risk Scoring**: Paginated and filterable transaction ledger (`all`, `flagged`, `credit`, `debit`) with automated rule-based risk scoring (`0–100`) and anomaly flagging on creation.
 - **Fraud & Anomaly Breakdown**: Monthly comparison of normal vs. flagged transactions and low/medium/high risk score distribution.
 - **Conversational AI Financial Analyst**: Natural-language Q&A backed by Groq's `llama-3.3-70b-versatile` model with live transaction summaries, category totals, flagged transactions, and multi-turn conversation context.
-- **Authentication**: JWT-based local registration and login (`bcryptjs` password hashing) plus optional Google OAuth 2.0 SSO via Passport.
+- **Authentication**: JWT-based local registration and login (`bcryptjs` password hashing).
 
 ## Tech Stack
 
 | Layer | Technologies |
 | --- | --- |
 | Frontend | React 18, React Router v6, Recharts, Axios |
-| Backend | Node.js, Express, Mongoose, Passport (Local & Google OAuth 2.0), JWT, bcryptjs |
+| Backend | Node.js, Express, Mongoose, JWT, bcryptjs |
 | Database | MongoDB |
 | AI | Groq Chat Completions API (`llama-3.3-70b-versatile`) |
 
@@ -25,7 +25,7 @@ Full-stack financial analytics dashboard built with React 18, Node.js/Express, M
 ```text
 finsight-ai/
 ├── backend/
-│   ├── config/          # MongoDB connection & Passport auth strategies
+│   ├── config/          # MongoDB connection
 │   ├── middleware/      # JWT verification & role authorization
 │   ├── models/          # User & Transaction Mongoose schemas
 │   ├── routes/          # Auth, dashboard, transactions & AI endpoints
@@ -37,7 +37,7 @@ finsight-ai/
 │   ├── src/
 │   │   ├── components/  # PrivateRoute guard
 │   │   ├── context/     # AuthContext provider
-│   │   ├── pages/       # Login, Dashboard, AuthCallback
+│   │   ├── pages/       # Login, Dashboard
 │   │   ├── App.js
 │   │   └── index.js
 │   └── package.json
@@ -54,7 +54,6 @@ finsight-ai/
 - Node.js 18+
 - MongoDB instance or MongoDB Atlas cluster
 - Groq API key ([console.groq.com](https://console.groq.com))
-- *(Optional)* Google OAuth 2.0 client credentials for Google sign-in
 
 ### 1. Configure Environment Variables
 
@@ -67,11 +66,7 @@ MONGO_URI=mongodb+srv://USERNAME:PASSWORD@cluster0.xxxxx.mongodb.net/finsight?re
 JWT_SECRET=your_jwt_secret
 JWT_EXPIRE=7d
 GROQ_API_KEY=your_groq_api_key
-GOOGLE_CLIENT_ID=your_google_client_id
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
 FRONTEND_URL=http://localhost:3000
-SESSION_SECRET=your_session_secret
 ```
 
 > Keep `backend/.env` out of version control (`.gitignore` excludes all `.env` files). If you create a `frontend/.env`, avoid setting `PORT=5000` so the React dev server stays on port `3000` while proxying API requests to port `5000`.
@@ -107,8 +102,6 @@ Open [http://localhost:3000](http://localhost:3000) in your browser and sign in 
 | `GET` | `/api/health` | Service health check |
 | `POST` | `/api/auth/register` | Register a local account and issue JWT |
 | `POST` | `/api/auth/login` | Authenticate with email/password |
-| `GET` | `/api/auth/google` | Initiate Google OAuth 2.0 flow |
-| `GET` | `/api/auth/google/callback` | Google OAuth callback returning JWT |
 | `GET` | `/api/auth/me` | Fetch authenticated user profile |
 | `POST` | `/api/auth/logout` | Logout endpoint |
 | `GET` | `/api/dashboard/kpis` | Summary KPI metrics |
